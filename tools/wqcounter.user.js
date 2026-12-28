@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         علمني الإسلام: العدّاد وإرسال المختار للجنة
 // @namespace    wq-counter
-// @version      10
+// @version      11
 // @updateURL    https://islamkwt.com/tools/wqcounter.user.js
 // @downloadURL  https://islamkwt.com/tools/wqcounter.user.js
 // @match        https://eservices-cp.awqaf.gov.kw/RequestedServices/ReceivedForms*
@@ -88,10 +88,12 @@ const draw=()=>{let h=document.getElementById('wqipc');if(!h){h=E('section',{id:
 
 const __run=async()=>{const g=jQuery('[data-role=grid]').first().data('kendoGrid');if(!g)return'nogrid';
  if(!token()){draw();return'notoken'}
- const c=await counter(g);P.rows=c.rows;draw();if(c.rejected){P.bad=true;P.msg='المفتاح غير صالح. أصدر مفتاحًا جديدًا من إنجاز والصقه هنا.';draw();return'token-rejected'}
+ const c=await counter(g);if(!c.rows.length)return'empty';P.rows=c.rows;draw();if(c.rejected){P.bad=true;P.msg='المفتاح غير صالح. أصدر مفتاحًا جديدًا من إنجاز والصقه هنا.';draw();return'token-rejected'}
  await refresh();return c.out};
 let __t;const __go=d=>{clearTimeout(__t);__t=setTimeout(()=>__run().catch(()=>{}),d)};
 __go(4000);
-// بلا استطلاع دوري: يعمل عند فتح الصفحة، وعند أي تغيير حالة تحفظه أنت (SaveStatus)
+// تلقائي: عند فتح الصفحة، وبعد أي حفظ حالة، وكل نصف ساعة ما دامت مفتوحة. لا يقاطع من يعمل عليها: ينتظر 5 دقائق بلا حركة. ولا يرسل شيئًا للجنة
+let __seen=Date.now(),__last=Date.now();for(const n of['pointerdown','keydown','wheel'])addEventListener(n,e=>{if(e.isTrusted)__seen=Date.now()},{passive:true,capture:true});
+setInterval(()=>{if(Date.now()-__last<18e5||Date.now()-__seen<3e5||P.busy||P.ask||!token())return;__last=Date.now();__go(0)},6e4);
 try{jQuery(document).ajaxComplete((e,x,o)=>{if(/SaveStatus/.test(o.url||''))__go(6000)})}catch(e){}
 })();

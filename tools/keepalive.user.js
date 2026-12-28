@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         إبقاء الجلسة — بوابة الأوقاف ووثيقة
 // @namespace    islamkwt
-// @version      1
+// @version      2
 // @description  يبقي جلسة بوابة الخدمات الإلكترونية ووثيقة مفتوحة (نبضة كل 3 دقائق) ويضغط «تسجيل الدخول» إن عبّأ المتصفح بياناتك المحفوظة. لا يحفظ أي كلمة سر.
 // @match        https://eservices-cp.awqaf.gov.kw/*
 // @match        https://watheqa.awqaf.gov.kw/*
@@ -28,7 +28,8 @@
   setInterval(() => {
     const a = document.activeElement;
     const typing = a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.value;
-    if (!typing && !isLogin()) location.reload();
+    // صفحة الطلبات لا تُعاد بالرابط (خطأ 405)، وسكربت العدّاد يجدد جدولها بنفسه
+    if (!typing && !isLogin() && !/ReceivedForms/i.test(location.pathname)) location.reload();
   }, RELOAD_MS);
 
   // 3) إن ظهرت صفحة الدخول وكانت الحقول معبّأة من حفظ المتصفح: اضغط دخول (بلا كتابة أي بيانات من السكربت)

@@ -1,56 +1,97 @@
 // ==UserScript==
-// @name         عدّاد علمني الإسلام
+// @name         علمني الإسلام: العدّاد وإرسال المختار للجنة
 // @namespace    wq-counter
-// @version      9
+// @version      10
 // @updateURL    https://islamkwt.com/tools/wqcounter.user.js
 // @downloadURL  https://islamkwt.com/tools/wqcounter.user.js
 // @match        https://eservices-cp.awqaf.gov.kw/RequestedServices/ReceivedForms*
 // @grant        none
 // @run-at       document-idle
 // ==/UserScript==
-const __run=()=>(async()=>{
-const EP='https://nybuospfwbbtejvjivhd.supabase.co/functions/v1/counter-ingest',TOK=(()=>{let t='';try{t=localStorage.getItem('injaz_sahl_token')||''}catch(e){}if(!t){t=(prompt('مفتاح سكربت سهل من إنجاز (النسخ الاحتياطية ← إصدار مفتاح):')||'').trim();if(t)try{localStorage.setItem('injaz_sahl_token',t)}catch(e){}}return t})(),EXCL=[2,220];
+(()=>{
+const EP='https://nybuospfwbbtejvjivhd.supabase.co/functions/v1/counter-ingest',TK='injaz_sahl_token',EXCL=[2,220];
+const token=()=>{try{return localStorage.getItem(TK)||''}catch(e){return''}},setToken=t=>{try{localStorage.setItem(TK,t)}catch(e){}},dropToken=()=>{try{localStorage.removeItem(TK)}catch(e){}};
 const ld=u=>new Promise((res,rej)=>{if(document.querySelector('script[src="'+u+'"]'))return res();const s=document.createElement('script');s.src=u;s.onload=res;s.onerror=rej;document.head.appendChild(s)});
 const rel=t=>{t=(t||'').toLowerCase();if(/غير\s*مسلم|كاف[ر]/.test(t))return'أخرى/غير محدد';const h=[];if(/مسيح|مسح|نصران|christ|catholic|كاثول|كرست/.test(t))h.push('مسيحية');if(/مسلم|اسلم|إسلام|اسلام|islam|muslim/.test(t))h.push('إسلام');if(/هندو|هنود|hindu|اندو/.test(t))h.push('هندوسية');if(/بوذ|buddh/.test(t))h.push('بوذية');return h.length===1?h[0]:'أخرى/غير محدد'};
 const nat=t=>{t=t||'';if(/فل[يى]بين|فلبين|phil/i.test(t))return'الفلبين';if(/نيبال|nepal/i.test(t))return'النيبال';if(/سيلان|سريلانك|sri/i.test(t))return'سريلانكا';if(/بنج?لاديش|بنغلاديش|bangla/i.test(t))return'بنجلاديش';if(/[إأا]ثيوب|ethiop/i.test(t))return'إثيوبيا';if(/[إأا]ر[يت]+ر|eritr/i.test(t))return'إريتريا';if(/أوكران|اوكران|ukrain/i.test(t))return'أوكرانيا';if(/بنين|benin/i.test(t))return'بنين';if(/هند|india/i.test(t))return'الهند';return t||'غير محدد'};
 const L1={hindi:'الهندية',tagalog:'التاغالوغ',filipino:'التاغالوغ',tamil:'التاميلية',nepali:'النيبالية',sinhala:'السنهالية',sinhalese:'السنهالية',english:'الإنجليزية',urdu:'الأردية',bengali:'البنغالية',bangla:'البنغالية',amharic:'الأمهرية',arabic:'العربية',russian:'الروسية',malayalam:'المالايالامية',oromo:'الأورومية',french:'الفرنسية',telugu:'التيلوغوية'};
 const L2=[[/روس/,'الروسية'],[/عرب/,'العربية'],[/مل[يا]+لم/,'المالايالامية'],[/[أا]مار|[أا]مهر/,'الأمهرية'],[/فرنس/,'الفرنسية'],[/telugu|تيلوغ|تلغ/i,'التيلوغوية'],[/نيبال/,'النيبالية'],[/سيلان|سبلان|سنهال|سيريلانك|سريلانك/,'السنهالية'],[/أمهر|امهر/,'الأمهرية'],[/ارومو|أورومو|اورومو/,'الأورومية'],[/هند/,'الهندية'],[/تامل|تميل/,'التاميلية'],[/اردو|أردو/,'الأردية'],[/بنغال|بنجال/,'البنغالية'],[/تاغالوغ|تاجالوج|فلبين|فليبين/,'التاغالوغ']];
 const lang=(a,b)=>{const k=(a||'').trim().toLowerCase();if(k&&k!=='other')return L1[k]||a;for(const[r,v]of L2)if(r.test(b||''))return v;return'غير محددة'};
-await ld('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-if(!TOK)return'notoken';
-const g=jQuery('[data-role=grid]').first().data('kendoGrid');if(!g)return'nogrid';
-g.dataSource.pageSize(300);await new Promise(r=>setTimeout(r,2500));
+const lib=async()=>{await ld('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'};
+const pdfItems=async n=>{await lib();const f=await fetch('/RequestedServices/GetFile?serviceId=54&requestServiceId='+n);if(!f.ok)throw new Error('pdf');const doc=await pdfjsLib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise;const it=[];for(let p=1;p<=doc.numPages;p++){const t=await doc.getPage(p).then(x=>x.getTextContent());it.push(...t.items.map(i=>i.str.normalize('NFKC').trim()).filter(Boolean))}return it};
+const parse=async n=>{const it=await pdfItems(n);const a=it.indexOf('اللغة المفضلة الثانية'),b=it.findIndex(x=>x.startsWith('رقم هاتف آخر'));const m=(a>=0&&b>a)?it.slice(a+1,b):[];return{religion:rel(m[1]),gender:it.find(x=>x==='ذكر'||x==='أنثى')||null,nationality:nat(m[0]),lang:lang(m[2],m[3])}};
+// أعداد العدّاد العام: تلقائية كما كانت، بلا أسماء ولا هواتف
+const counter=async g=>{const size=Math.max(300,(g.dataSource.total()||0)+50);g.dataSource.pageSize(size);await new Promise(r=>setTimeout(r,2500)); // يعيد القراءة كل مرة، فتُرفع الحالة الجديدة بعد الحفظ
 let cache={};try{cache=JSON.parse(localStorage.getItem('wq_cache')||'{}')}catch(e){}
 const rows=g.dataSource.data().toJSON().filter(x=>!EXCL.includes(x.requestServiceId));
-const parse=async n=>{const buf=await(await fetch('/RequestedServices/GetFile?serviceId=54&requestServiceId='+n)).arrayBuffer();const doc=await pdfjsLib.getDocument({data:new Uint8Array(buf)}).promise;let it=[];for(let p=1;p<=doc.numPages;p++){const t=await doc.getPage(p).then(x=>x.getTextContent());it.push(...t.items.map(i=>i.str.normalize('NFKC').trim()).filter(Boolean))}const a=it.indexOf('اللغة المفضلة الثانية'),b=it.findIndex(x=>x.startsWith('رقم هاتف آخر'));const m=(a>=0&&b>a)?it.slice(a+1,b):[];return{religion:rel(m[1]),gender:it.find(x=>x==='ذكر'||x==='أنثى')||null,nationality:nat(m[0]),lang:lang(m[2],m[3])}};
 let fresh=0;for(const r of rows){const n=r.requestServiceId;if(!cache[n]){try{cache[n]=await parse(n);fresh++;localStorage.setItem('wq_cache',JSON.stringify(cache))}catch(e){}}}
-const HOLD=[];
-const docs=rows.filter(r=>cache[r.requestServiceId]).map(r=>({id:r.requestServiceId,status:(HOLD.includes(r.requestServiceId)?0:r.statusId),day:String(r.createdDate).slice(0,10),...cache[r.requestServiceId]}));
-const res=await fetch(EP,{method:'POST',headers:{'content-type':'application/json','x-token':TOK},body:JSON.stringify({docs,exclude:EXCL})});
-if(res.status===401){try{localStorage.removeItem('injaz_sahl_token')}catch(e){}return'token-rejected';}
-// ربط لجنة التعريف بالإسلام (ipcsystem): كل طلب جديد يُحوَّل آليًا عبر دالة آمنة (المفتاح السري على الخادم فقط)
-const IPC='https://nybuospfwbbtejvjivhd.supabase.co/functions/v1/ipc-forward',IPC_FROM=232;
-let isent=[];try{isent=JSON.parse(localStorage.getItem('wq_ipc_live')||'[]')}catch(e){}
+const docs=rows.filter(r=>cache[r.requestServiceId]).map(r=>({id:r.requestServiceId,status:r.statusId,day:String(r.createdDate).slice(0,10),...cache[r.requestServiceId]}));
+let res={status:0};try{res=await fetch(EP,{method:'POST',headers:{'content-type':'application/json','x-token':token()},body:JSON.stringify({docs,exclude:EXCL})})}catch(e){}
+if(res.status===401)dropToken();
+return{rows,rejected:res.status===401,out:'sent '+docs.length+' fresh '+fresh+' '+res.status}};
+
+// لجنة التعريف بالإسلام (ipcsystem): لا يُرسل أي طلب تلقائيًا. الموظف يختار من القائمة أعلى الصفحة ويؤكد. المفتاح السري على الخادم وحده.
+const IPC='https://nybuospfwbbtejvjivhd.supabase.co/functions/v1/ipc-forward';
 const ph=x=>{const d=String(x||'').replace(/[^\d+]/g,'');if(!d)return undefined;if(/^\d{8}$/.test(d))return'+965'+d;return d};
 const dg=x=>String(x||'').replace(/[٠-٩]/g,c=>c.charCodeAt(0)-1632).replace(/[۰-۹]/g,c=>c.charCodeAt(0)-1776);
 const isTel=x=>/^\+?\d{7,11}$/.test(String(x||'').replace(/\s/g,''));
-const seeker=async n=>{const buf=await(await fetch('/RequestedServices/GetFile?serviceId=54&requestServiceId='+n)).arrayBuffer();const doc=await pdfjsLib.getDocument({data:new Uint8Array(buf)}).promise;let it=[];for(let p=1;p<=doc.numPages;p++){const t=await doc.getPage(p).then(x=>x.getTextContent());it.push(...t.items.map(i=>dg(i.str.normalize('NFKC').trim())).filter(Boolean))}
+const seeker=async n=>{const it=(await pdfItems(n)).map(dg);
  const k=it.indexOf('مكفول مقدم الطلب');if(k<0)return null;const top=it.slice(0,k),S=it.slice(k);
  const b=S.findIndex(x=>x.startsWith('رقم هاتف آخر')),a=S.indexOf('اللغة المفضلة الثانية');const m=(a>=0&&b>a)?S.slice(a+1,b):[];
  const tels=(b>0?S.slice(0,b):S).filter(isTel),alt=b>=0?S.slice(b+1).find(isTel):undefined;
  const l1=(m[2]||'').trim(),l2=(m[3]||'').trim();
  const tel=ph(tels[0]||alt),wa=ph(alt);
  return{id:n,name:S[S.indexOf('الاسم')+1],tel,whatsapp:wa&&wa!==tel?wa:undefined,gender:S.find(x=>x==='ذكر'||x==='أنثى'),country:m[0],religion:m[1],language:(l1&&l1.toLowerCase()!=='other')?l1:(l2||undefined),language2:(l1&&l1.toLowerCase()!=='other')?(l2||undefined):undefined,sponsor_name:top[top.indexOf('الاسم')+1],sponsor_tel:ph(top.filter(isTel).find(x=>!/^\d{1,6}$/.test(x))),sponsor_civil_id:top.find(x=>/^\d{12}$/.test(x))}};
-const todo=rows.map(r=>r.requestServiceId).filter(n=>n>=IPC_FROM&&!isent.includes(n)).sort((x,y)=>x-y);
-let ipcOut='';
-for(let i=0;i<Math.max(todo.length,1);i+=20){const seekers=[];for(const n of todo.slice(i,i+20)){try{const s=await seeker(n);if(s)seekers.push(s)}catch(e){}}
- try{const r2=await fetch(IPC,{method:'POST',headers:{'content-type':'application/json','x-token':TOK},body:JSON.stringify({seekers})});const o=await r2.json();
-  for(const x of (o.results||[]))if(x.http===202||x.http===409)isent.push(x.id);
-  for(const sk of seekers)if(!(o.results||[]).some(x=>x.id===sk.id))isent.push(sk.id); // سبق إرساله على الخادم
-  localStorage.setItem('wq_ipc_live',JSON.stringify([...new Set(isent)]));ipcOut+=' ipc '+JSON.stringify(o.results||[]);}catch(e){ipcOut+=' ipcerr'}}
-return'sent '+docs.length+' fresh '+fresh+' '+res.status+ipcOut;
-})();
-let __t;const __go=(d)=>{clearTimeout(__t);__t=setTimeout(()=>__run().catch(()=>{}),d)};
+const ipcCall=async body=>{const r=await fetch(IPC,{method:'POST',headers:{'content-type':'application/json','x-token':token()},body:JSON.stringify(body)});if(r.status===401){dropToken();throw new Error('token')}const o=await r.json();if(!r.ok||!o.ok)throw new Error(o.error||String(r.status));return o};
+
+const AR={new:'وصل للجنة',assigned:'أُسند لداعية',in_progress:'قيد المتابعة',contacted:'تم التواصل',converted:'تم الإشهار'},SAHL={0:'جديد',80:'جاري الدراسة',81:'تم الإنجاز'};
+const ERR={missing_name_or_tel:'ينقصه الاسم أو الهاتف',no_pdf:'تعذّرت قراءة ملفه',log:'أُرسل ولم يُسجَّل، حدّث القائمة قبل إعادته',already_sent:'مُرسل من قبل'};
+const P={rows:[],sent:new Map(),from:0,tab:'todo',busy:false,ask:false,msg:'',bad:false,pick:new Set()};
+try{P.pick=new Set(JSON.parse(sessionStorage.getItem('wq_ipc_pick')||'[]'))}catch(e){}
+const keep=()=>{try{sessionStorage.setItem('wq_ipc_pick',JSON.stringify([...P.pick]))}catch(e){}};
+const E=(t,a,...c)=>{const e=document.createElement(t);for(const k in a||{}){const v=a[k];if(k.startsWith('on'))e[k]=v;else if(k in e&&k!=='style')e[k]=v;else e.setAttribute(k,v)}e.append(...c.filter(x=>x!=null&&x!==false));return e};
+const CSS=`#wqipc{direction:rtl;font:14px/1.6 inherit;background:#fff;border:1px solid #cfd8d6;border-radius:8px;margin:12px 0;padding:14px 16px;color:#1d2b2a;text-align:right}
+#wqipc h3{font-size:17px;margin:0;font-weight:700;color:#0b3b3a}#wqipc .r{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}#wqipc>.r:first-child{margin-top:0}#wqipc .sp{flex:1}
+#wqipc button{font:inherit;padding:6px 14px;border:1px solid #b9c6c4;background:#fff;color:#0b3b3a;border-radius:6px;cursor:pointer}#wqipc button[aria-pressed=true]{background:#e4efed;border-color:#0b3b3a;font-weight:700}#wqipc button.go{background:#0b3b3a;border-color:#0b3b3a;color:#fff;font-weight:700}#wqipc button:disabled{opacity:.45;cursor:default}#wqipc button:focus-visible,#wqipc input:focus-visible{outline:2px solid #c08a1e;outline-offset:2px}
+#wqipc .l{max-height:340px;overflow:auto;margin-top:10px;border:1px solid #dfe6e5;border-radius:6px}#wqipc table{width:100%;border-collapse:collapse;margin:0}#wqipc th,#wqipc td{padding:7px 10px;text-align:right;border-bottom:1px solid #eaf0ef;white-space:nowrap}#wqipc th{position:sticky;top:0;background:#f3f7f6;font-weight:700;z-index:1}#wqipc tr.on td{background:#eef6f4}#wqipc input[type=checkbox]{width:18px;height:18px;margin:0;vertical-align:middle;position:static;opacity:1;appearance:auto}
+#wqipc .m{margin-top:10px;padding:8px 12px;border-radius:6px;background:#e9f5ee;color:#14532d;white-space:pre-line}#wqipc .m.bad{background:#fdeeee;color:#8a1c1c}#wqipc .q{margin-top:10px;padding:10px 12px;border-radius:6px;background:#fff6e0;color:#5c4100}#wqipc .e{padding:18px;text-align:center;color:#5a6b69}#wqipc input.k{font:inherit;padding:6px 10px;border:1px solid #b9c6c4;border-radius:6px;min-width:280px;direction:ltr}`;
+const inTab=(id,t)=>t==='sent'?P.sent.has(id):!P.sent.has(id)&&(t==='old'?id<P.from:id>=P.from);
+const load=o=>{P.from=o.from||0;P.sent=new Map((o.deliveries||[]).filter(d=>d.http===202||d.http===409).map(d=>[d.id,d]));for(const id of [...P.pick])if(P.sent.has(id))P.pick.delete(id);keep()};
+const refresh=async click=>{if(P.busy||!token())return draw();P.busy=true;if(click){P.msg='';P.bad=false}draw();try{const o=await ipcCall({});load(o);P.ready=true;if(o.sync&&o.sync!=='ok'&&!P.msg){P.bad=true;P.msg='تعذّر سحب آخر الحالات من اللجنة، والمعروض آخر ما سُحب.'}}catch(e){P.bad=true;P.msg=e.message==='token'?'المفتاح غير صالح. أصدر مفتاحًا جديدًا من إنجاز والصقه هنا.':'تعذّر الاتصال. اضغط «تحديث الحالات» بعد قليل، ولا تُعد إرسال شيء قبل نجاح التحديث.'}P.busy=false;draw()};
+const send=async()=>{if(P.busy)return;const ids=[...P.pick].filter(id=>!P.sent.has(id)&&P.rows.some(r=>r.requestServiceId===id)).sort((a,b)=>a-b);if(!ids.length)return;
+ P.busy=true;P.ask=false;P.bad=false;const ok=[],no=[];let stop='';
+ for(let i=0;i<ids.length&&!stop;i+=10){P.msg=`جارٍ الإرسال: ${Math.min(i+10,ids.length)} من ${ids.length}`;draw();
+  const part=ids.slice(i,i+10),S=[];for(const n of part){let s=null;try{s=await seeker(n)}catch(e){}if(s&&s.name&&s.tel)S.push(s);else no.push([n,s?'missing_name_or_tel':'no_pdf'])}
+  if(!S.length)continue;
+  try{const o=await ipcCall({manual:true,seekers:S});load(o);
+   for(const s of S){const x=(o.results||[]).find(v=>v.id===s.id);if(x&&(x.http===202||x.http===409)&&x.error!=='log')ok.push(s.id);else if(x)no.push([s.id,x.error||'رمز '+x.http]);if(x&&(x.http===429||x.error==='log'))stop=x.http===429?'بلغنا حد الإرسال في الدقيقة. أعد إرسال الباقي بعد دقيقة.':'توقف الإرسال احتياطًا.'}}
+  catch(e){stop=e.message==='token'?'المفتاح غير صالح. أصدر مفتاحًا جديدًا من إنجاز.':'انقطع الاتصال. اضغط «تحديث الحالات» لمعرفة ما وصل قبل إعادة الإرسال.'}}
+ P.busy=false;P.bad=!!(no.length||stop);P.msg=[ok.length?`وصل للجنة ${ok.length}: ${ok.join('، ')}`:'',...no.map(([n,e])=>`لم يُرسل ${n}: ${ERR[e]||e}`),stop].filter(Boolean).join('\n');draw()};
+const draw=()=>{let h=document.getElementById('wqipc');if(!h){h=E('section',{id:'wqipc'});h.setAttribute('aria-label','إرسال الطلبات للجنة التعريف بالإسلام');const g=document.querySelector('[data-role=grid]');g.parentNode.insertBefore(h,g);document.head.append(E('style',{textContent:CSS}))}
+ const y=h.querySelector('.l')?.scrollTop||0;
+ if(!token()){const k=E('input',{className:'k',type:'password',autocomplete:'off',placeholder:'inz_…'});k.setAttribute('aria-label','مفتاح سكربت سهل');
+  h.replaceChildren(E('h3',{},'إرسال الطلبات للجنة التعريف بالإسلام'),E('div',{className:'r'},'الصق مفتاح سكربت سهل من إنجاز (مرة واحدة على هذا الجهاز):',k,E('button',{type:'button',className:'go',onclick:()=>{const t=k.value.trim();if(!t)return;setToken(t);P.msg='';__go(0)}},'حفظ المفتاح')),P.msg&&E('div',{className:'m bad'},P.msg));return}
+ const all=P.rows.map(r=>r.requestServiceId),n=t=>all.filter(id=>inTab(id,t)).length,list=P.rows.filter(r=>inTab(r.requestServiceId,P.tab)).sort((a,b)=>b.requestServiceId-a.requestServiceId),can=P.tab!=='sent';
+ const pick=[...P.pick].filter(id=>all.includes(id)).sort((a,b)=>a-b),vis=list.map(r=>r.requestServiceId),full=vis.length>0&&vis.every(id=>P.pick.has(id));
+ const tab=(t,l)=>E('button',{type:'button','aria-pressed':String(P.tab===t),onclick:()=>{P.tab=t;draw()}},`${l} (${n(t)})`);
+ const tog=(id,on)=>{on?P.pick.add(id):P.pick.delete(id);P.ask=false;keep();draw()};
+ let cache={};try{cache=JSON.parse(localStorage.getItem('wq_cache')||'{}')}catch(e){}
+ const box=(c,f,l)=>E('input',{type:'checkbox',checked:c,disabled:P.busy,onchange:f,'aria-label':l});
+ h.replaceChildren(...[
+  E('div',{className:'r'},E('h3',{},'إرسال الطلبات للجنة التعريف بالإسلام'),E('span',{className:'sp'}),E('button',{type:'button',disabled:P.busy,onclick:()=>refresh(true)},P.busy?'لحظة…':'تحديث الحالات'),E('button',{type:'button',className:'go',disabled:P.busy||!P.ready||!pick.length,onclick:()=>{P.ask=true;draw()}},pick.length?`إرسال المحدد (${pick.length})`:'إرسال المحدد')),
+  P.ask&&E('div',{className:'q'},`سيُرسل للجنة ${pick.length} من الطلبات ببيانات أصحابها وكفلائهم: ${pick.join('، ')}. لا يمكن سحبها بعد الإرسال.`,E('div',{className:'r'},E('button',{type:'button',className:'go',onclick:send},'تأكيد الإرسال'),E('button',{type:'button',onclick:()=>{P.ask=false;draw()}},'رجوع'))),
+  P.msg&&E('div',{className:'m'+(P.bad?' bad':''),role:'status'},P.msg),
+  E('div',{className:'r'},tab('todo','لم تُرسل'),tab('sent','أُرسلت'),tab('old','قبل الربط'),E('span',{className:'sp'}),pick.length>0&&!P.busy&&E('button',{type:'button',onclick:()=>{P.pick.clear();P.ask=false;keep();draw()}},'إلغاء التحديد')),
+  E('div',{className:'l'},!P.ready?E('div',{className:'e'},P.busy?'جارٍ قراءة ما أُرسل للجنة…':'لم تُقرأ حالات اللجنة بعد. اضغط «تحديث الحالات».'):!list.length?E('div',{className:'e'},P.tab==='todo'?'كل الطلبات مُرسلة.':'لا طلبات هنا.'):E('table',{},E('thead',{},E('tr',{},...[can?box(full,e=>{vis.forEach(id=>e.target.checked?P.pick.add(id):P.pick.delete(id));P.ask=false;keep();draw()},'تحديد كل المعروض'):null,'رقم الطلب','التاريخ','الجنسية','اللغة','الجنس','حالة سهل','حالة اللجنة'].filter(x=>x!==null).map(x=>E('th',{},x)))),
+   E('tbody',{},...list.map(r=>{const id=r.requestServiceId,c=cache[id]||{},d=P.sent.get(id);return E('tr',{className:P.pick.has(id)?'on':''},can&&E('td',{},box(P.pick.has(id),e=>tog(id,e.target.checked),'تحديد الطلب '+id)),...[String(id),String(r.createdDate).slice(0,10),c.nationality||'',c.lang||'',c.gender||'',SAHL[r.statusId]||'',d?AR[d.ipc_status||'new']||'أُغلق':'لم يُرسل'].map(x=>E('td',{},x)))}))))
+ ].filter(Boolean));const l=h.querySelector('.l');if(l)l.scrollTop=y};
+
+const __run=async()=>{const g=jQuery('[data-role=grid]').first().data('kendoGrid');if(!g)return'nogrid';
+ if(!token()){draw();return'notoken'}
+ const c=await counter(g);P.rows=c.rows;draw();if(c.rejected){P.bad=true;P.msg='المفتاح غير صالح. أصدر مفتاحًا جديدًا من إنجاز والصقه هنا.';draw();return'token-rejected'}
+ await refresh();return c.out};
+let __t;const __go=d=>{clearTimeout(__t);__t=setTimeout(()=>__run().catch(()=>{}),d)};
 __go(4000);
 // بلا استطلاع دوري: يعمل عند فتح الصفحة، وعند أي تغيير حالة تحفظه أنت (SaveStatus)
 try{jQuery(document).ajaxComplete((e,x,o)=>{if(/SaveStatus/.test(o.url||''))__go(6000)})}catch(e){}
+})();

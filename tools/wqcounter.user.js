@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         علمني الإسلام: العدّاد وإرسال المختار للجنة
 // @namespace    wq-counter
-// @version      15
+// @version      16
 // @updateURL    https://islamkwt.com/tools/wqcounter.user.js
 // @downloadURL  https://islamkwt.com/tools/wqcounter.user.js
 // @match        https://eservices-cp.awqaf.gov.kw/RequestedServices/ReceivedForms*
@@ -22,17 +22,17 @@ const L1={hindi:'الهندية',tagalog:'التاغالوغ',filipino:'التا
 const L2=[[/روس/,'الروسية'],[/عرب/,'العربية'],[/مل[يا]+لم/,'المالايالامية'],[/[أا]مار|[أا]مهر/,'الأمهرية'],[/فرنس/,'الفرنسية'],[/telugu|تيلوغ|تلغ/i,'التيلوغوية'],[/نيبال/,'النيبالية'],[/سيلان|سبلان|سنهال|سيريلانك|سريلانك/,'السنهالية'],[/أمهر|امهر/,'الأمهرية'],[/ارومو|أورومو|اورومو/,'الأورومية'],[/هند/,'الهندية'],[/تامل|تميل/,'التاميلية'],[/اردو|أردو/,'الأردية'],[/بنغال|بنجال/,'البنغالية'],[/تاغالوغ|تاجالوج|فلبين|فليبين/,'التاغالوغ']];
 const lang=(a,b)=>{const k=(a||'').trim().toLowerCase();if(k&&k!=='other')return L1[k]||a;for(const[r,v]of L2)if(r.test(b||''))return v;return'غير محددة'};
 const lib=async()=>{await ld('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'};
-const pdfItems=async n=>{await lib();const f=await fetch('/RequestedServices/GetFile?serviceId=54&requestServiceId='+n);if(!f.ok)throw new Error('pdf');const doc=await pdfjsLib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise;const it=[];for(let p=1;p<=doc.numPages;p++){const t=await doc.getPage(p).then(x=>x.getTextContent());it.push(...t.items.map(i=>i.str.normalize('NFKC').trim()).filter(Boolean))}return it};
+const pdfItems=async n=>{await lib();const f=await fetch('/RequestedServices/GetFile?serviceId=54&requestServiceId='+n,{signal:AbortSignal.timeout(2e4)});if(!f.ok)throw new Error('pdf');const doc=await pdfjsLib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise;const it=[];for(let p=1;p<=doc.numPages;p++){const t=await doc.getPage(p).then(x=>x.getTextContent());it.push(...t.items.map(i=>i.str.normalize('NFKC').trim()).filter(Boolean))}return it};
 const parse=async n=>{const it=await pdfItems(n);const a=it.indexOf('اللغة المفضلة الثانية'),b=it.findIndex(x=>x.startsWith('رقم هاتف آخر'));const m=(a>=0&&b>a)?it.slice(a+1,b):[];return{religion:rel(m[1]),gender:it.find(x=>x==='ذكر'||x==='أنثى')||null,nationality:nat(m[0]),lang:lang(m[2],m[3])}};
 // قراءة جدول الصفحة وحده، بلا أي اتصال بخادم إنجاز
 const gridRows=async g=>{const size=Math.max(300,(g.dataSource.total()||0)+50);g.dataSource.pageSize(size);await wait(2500);for(let i=0;i<20&&!g.dataSource.data().length;i++)await wait(1000); // يعيد القراءة كل مرة، فتُرفع الحالة الجديدة بعد الحفظ
 return g.dataSource.data().toJSON().filter(x=>!EXCL.includes(x.requestServiceId))};
 // أعداد العدّاد العام: مع زر «تحديث الآن» وحده، بلا أسماء ولا هواتف
-const counter=async g=>{const rows=await gridRows(g);if(!rows.length)return{rows};
+const counter=async rows=>{
 let cache={};try{cache=JSON.parse(localStorage.getItem('wq_cache')||'{}')}catch(e){}
 let fresh=0;for(const r of rows){const n=r.requestServiceId;if(!cache[n]){try{cache[n]=await parse(n);fresh++;localStorage.setItem('wq_cache',JSON.stringify(cache))}catch(e){}}}
 const docs=rows.filter(r=>cache[r.requestServiceId]).map(r=>({id:r.requestServiceId,status:r.statusId,day:String(r.createdDate).slice(0,10),...cache[r.requestServiceId]}));
-P.rows=rows;draw(); // القائمة تظهر قبل أي اتصال بالخادم
+draw();
 let res={status:0};try{res=await fetch(EP,{method:'POST',headers:{'content-type':'application/json','x-token':token()},body:JSON.stringify({docs,exclude:EXCL}),signal:AbortSignal.timeout(3e4)})}catch(e){}
 return{rows,out:'sent '+docs.length+' fresh '+fresh+' '+res.status}};
 
@@ -65,7 +65,7 @@ const inTab=(id,t)=>t==='sent'?P.sent.has(id):!P.sent.has(id)&&(t==='old'?id<P.f
 const LAST='wq_ipc_last';
 const load=o=>{try{L.setItem(LAST,JSON.stringify({from:o.from,deliveries:o.deliveries,at:P.at=Date.now()}))}catch(e){}show(o)};
 const show=o=>{P.shown=true;if(o.at)P.at=o.at;P.from=o.from||0;P.sent=new Map((o.deliveries||[]).filter(d=>d.http===202||d.http===409).map(d=>[d.id,d]));for(const id of [...P.pick])if(P.sent.has(id))P.pick.delete(id);keep()};
-const refresh=async(click,n=0)=>{if(P.busy)return draw();P.busy=true;if(click){P.msg='';P.bad=false}draw();try{const o=await ipcCall({refresh:true});load(o);P.ready=true;if(P.net){P.msg='';P.bad=P.net=false}if(o.sync&&o.sync!=='ok'&&!P.msg){P.bad=true;P.msg='تعذّر سحب آخر الحالات من اللجنة، والمعروض آخر ما سُحب.'}}catch(e){P.ready=P.ask=false;if(P.auth==='no')P.msg='';else if(!P.msg||P.net){P.net=P.bad=true;P.msg='الخادم مشغول، وتُعاد المحاولة تلقائيًا. القائمة المعروضة من آخر تحديث ناجح، والإرسال يعود بعد نجاح الاتصال.'}if(P.auth!=='no'&&n<8)setTimeout(()=>{if(!P.ready)refresh(false,n+1)},[5e3,15e3,3e4][n]||6e4)}P.busy=false;draw()};
+const refresh=async()=>{if(P.busy)return draw();P.busy=true;draw();try{const o=await ipcCall({refresh:true});load(o);P.ready=true;if(P.net){P.msg='';P.bad=P.net=false}if(o.sync&&o.sync!=='ok'&&!P.msg){P.bad=true;P.msg='تعذّر سحب آخر الحالات من اللجنة، والمعروض آخر ما سُحب.'}}catch(e){P.ready=P.ask=false;if(P.auth==='no')P.msg='';else if(!P.msg||P.net){P.net=P.bad=true;P.msg='الخادم مشغول. اضغط «تحديث الآن» بعد قليل. القائمة المعروضة من آخر تحديث ناجح، والإرسال يعود بعد نجاح التحديث.'}}P.busy=false;draw()};
 const send=async()=>{if(P.busy||!P.ready)return;const ids=[...P.pick].filter(id=>!P.sent.has(id)&&P.rows.some(r=>r.requestServiceId===id)).sort((a,b)=>a-b);if(!ids.length)return;
  P.busy=true;P.ask=false;P.bad=false;const ok=[],no=[];let stop='';
  for(let i=0;i<ids.length&&!stop;i+=10){P.msg=`جارٍ الإرسال: ${Math.min(i+10,ids.length)} من ${ids.length}`;draw();
@@ -106,7 +106,7 @@ const __list=async()=>{if(P.busy||P.upd)return __go(3000);const g=grid();if(!g){
  const rows=await gridRows(g);if(!rows.length){if(__try++<20)__go(15000);return}__try=0;P.rows=rows;draw()};
 const update=async()=>{const g=grid();if(!g||P.busy||P.upd)return;P.upd=true;P.msg='';P.bad=P.net=false;draw();
  try{if(await signedIn()===false){P.ready=P.ask=false;P.bad=P.net=true;P.msg='انتهى دخولك من لوحة التحكم. سجّل الدخول ثم اضغط «تحديث الآن».'}
-  else{const c=await counter(g);if(c.rows.length)P.rows=c.rows;await refresh()}}
+  else{const rows=await gridRows(g);if(rows.length)P.rows=rows;await refresh();if(P.ready&&rows.length)await counter(rows)}}
  catch(e){P.bad=true;P.msg='تعذّر التحديث. أعد المحاولة.'}P.upd=false;draw()};
 __go(4000);
 try{jQuery(document).ajaxComplete((e,x,o)=>{if(/SaveStatus/.test(o.url||''))__go(6000)})}catch(e){}

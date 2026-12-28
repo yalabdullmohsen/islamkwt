@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         علمني الإسلام: العدّاد وإرسال المختار للجنة
 // @namespace    wq-counter
-// @version      13
+// @version      14
 // @updateURL    https://islamkwt.com/tools/wqcounter.user.js
 // @downloadURL  https://islamkwt.com/tools/wqcounter.user.js
 // @match        https://eservices-cp.awqaf.gov.kw/RequestedServices/ReceivedForms*
@@ -93,7 +93,11 @@ const draw=()=>{let h=document.getElementById('wqipc');if(!h){h=E('section',{id:
  ].filter(Boolean));const l=h.querySelector('.l');if(l)l.scrollTop=y};
 
 try{const o=JSON.parse(L.getItem(LAST)||'null');if(o)show(o)}catch(e){}
+// انتهاء الجلسة: لا تُرفع أرقام قديمة بوقت جديد، ويُفتح الدخول. null = تعذّر الفحص فيُكمل
+const signedIn=async()=>{try{const r=await fetch('/ServiceDetail/Index',{credentials:'include',cache:'no-store',signal:AbortSignal.timeout(2e4)});if(!r.ok)return null;return!/type=["']password["']/i.test(await r.text())}catch(e){return null}};
+const beat=()=>{try{L.setItem('wq_alive',String(Date.now()))}catch(e){}};beat();setInterval(beat,2e4); // يعرف منه سكربت إبقاء الجلسة أن صفحة الطلبات مفتوحة
 let __try=0;const __run=async()=>{const g=window.jQuery&&jQuery('[data-role=grid]').first().data('kendoGrid');if(!g){if(__try++<20)__go(3000);return'nogrid'}
+ if(await signedIn()===false){P.ready=P.ask=false;P.bad=P.net=true;P.msg='انتهى دخولك من لوحة التحكم. سجّل الدخول ويكمل التحديث وحده.';draw();if(Date.now()-__seen>3e5||document.hidden)location.href='/';return'signedout'}
  const c=await counter(g);if(!c.rows.length){if(__try++<20)__go(15000);return'empty'}__try=0;P.rows=c.rows;draw();
  await refresh();return c.out};
 let __t;const __go=d=>{clearTimeout(__t);__t=setTimeout(()=>__run().catch(()=>{}),d)};

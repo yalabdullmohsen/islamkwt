@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         علمني الإسلام: العدّاد وإرسال المختار للجنة
 // @namespace    wq-counter
-// @version      11
+// @version      12
 // @updateURL    https://islamkwt.com/tools/wqcounter.user.js
 // @downloadURL  https://islamkwt.com/tools/wqcounter.user.js
 // @match        https://eservices-cp.awqaf.gov.kw/RequestedServices/ReceivedForms*
@@ -11,6 +11,10 @@
 (()=>{
 const EP='https://nybuospfwbbtejvjivhd.supabase.co/functions/v1/counter-ingest',TK='injaz_sahl_token',EXCL=[2,220];
 const token=()=>{try{return localStorage.getItem(TK)||''}catch(e){return''}},setToken=t=>{try{localStorage.setItem(TK,t)}catch(e){}},dropToken=()=>{try{localStorage.removeItem(TK)}catch(e){}};
+// ربط الجهاز: المفتاح يولد هنا ولا يغادر المتصفح إلا للخادم، والمعروض بصمته وحدها (لا يُستخرج منها المفتاح) ليعتمدها المدير
+const NEW=TK+'_new',hex=b=>[...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+const pending=()=>{let t=localStorage.getItem(NEW);if(!t){t='inz_'+hex(crypto.getRandomValues(new Uint8Array(32)));localStorage.setItem(NEW,t)}return t};
+const linkCode=async()=>hex(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(pending())));
 const ld=u=>new Promise((res,rej)=>{if(document.querySelector('script[src="'+u+'"]'))return res();const s=document.createElement('script');s.src=u;s.onload=res;s.onerror=rej;document.head.appendChild(s)});
 const rel=t=>{t=(t||'').toLowerCase();if(/غير\s*مسلم|كاف[ر]/.test(t))return'أخرى/غير محدد';const h=[];if(/مسيح|مسح|نصران|christ|catholic|كاثول|كرست/.test(t))h.push('مسيحية');if(/مسلم|اسلم|إسلام|اسلام|islam|muslim/.test(t))h.push('إسلام');if(/هندو|هنود|hindu|اندو/.test(t))h.push('هندوسية');if(/بوذ|buddh/.test(t))h.push('بوذية');return h.length===1?h[0]:'أخرى/غير محدد'};
 const nat=t=>{t=t||'';if(/فل[يى]بين|فلبين|phil/i.test(t))return'الفلبين';if(/نيبال|nepal/i.test(t))return'النيبال';if(/سيلان|سريلانك|sri/i.test(t))return'سريلانكا';if(/بنج?لاديش|بنغلاديش|bangla/i.test(t))return'بنجلاديش';if(/[إأا]ثيوب|ethiop/i.test(t))return'إثيوبيا';if(/[إأا]ر[يت]+ر|eritr/i.test(t))return'إريتريا';if(/أوكران|اوكران|ukrain/i.test(t))return'أوكرانيا';if(/بنين|benin/i.test(t))return'بنين';if(/هند|india/i.test(t))return'الهند';return t||'غير محدد'};
@@ -27,7 +31,7 @@ const rows=g.dataSource.data().toJSON().filter(x=>!EXCL.includes(x.requestServic
 let fresh=0;for(const r of rows){const n=r.requestServiceId;if(!cache[n]){try{cache[n]=await parse(n);fresh++;localStorage.setItem('wq_cache',JSON.stringify(cache))}catch(e){}}}
 const docs=rows.filter(r=>cache[r.requestServiceId]).map(r=>({id:r.requestServiceId,status:r.statusId,day:String(r.createdDate).slice(0,10),...cache[r.requestServiceId]}));
 let res={status:0};try{res=await fetch(EP,{method:'POST',headers:{'content-type':'application/json','x-token':token()},body:JSON.stringify({docs,exclude:EXCL})})}catch(e){}
-if(res.status===401)dropToken();
+if(res.status===401)dropToken();else if(res.ok)try{localStorage.removeItem(NEW)}catch(e){}
 return{rows,rejected:res.status===401,out:'sent '+docs.length+' fresh '+fresh+' '+res.status}};
 
 // لجنة التعريف بالإسلام (ipcsystem): لا يُرسل أي طلب تلقائيًا. الموظف يختار من القائمة أعلى الصفحة ويؤكد. المفتاح السري على الخادم وحده.
@@ -54,10 +58,10 @@ const CSS=`#wqipc{direction:rtl;font:14px/1.6 inherit;background:#fff;border:1px
 #wqipc h3{font-size:17px;margin:0;font-weight:700;color:#0b3b3a}#wqipc .r{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}#wqipc>.r:first-child{margin-top:0}#wqipc .sp{flex:1}
 #wqipc button{font:inherit;padding:6px 14px;border:1px solid #b9c6c4;background:#fff;color:#0b3b3a;border-radius:6px;cursor:pointer}#wqipc button[aria-pressed=true]{background:#e4efed;border-color:#0b3b3a;font-weight:700}#wqipc button.go{background:#0b3b3a;border-color:#0b3b3a;color:#fff;font-weight:700}#wqipc button:disabled{opacity:.45;cursor:default}#wqipc button:focus-visible,#wqipc input:focus-visible{outline:2px solid #c08a1e;outline-offset:2px}
 #wqipc .l{max-height:340px;overflow:auto;margin-top:10px;border:1px solid #dfe6e5;border-radius:6px}#wqipc table{width:100%;border-collapse:collapse;margin:0}#wqipc th,#wqipc td{padding:7px 10px;text-align:right;border-bottom:1px solid #eaf0ef;white-space:nowrap}#wqipc th{position:sticky;top:0;background:#f3f7f6;font-weight:700;z-index:1}#wqipc tr.on td{background:#eef6f4}#wqipc input[type=checkbox]{width:18px;height:18px;margin:0;vertical-align:middle;position:static;opacity:1;appearance:auto}
-#wqipc .m{margin-top:10px;padding:8px 12px;border-radius:6px;background:#e9f5ee;color:#14532d;white-space:pre-line}#wqipc .m.bad{background:#fdeeee;color:#8a1c1c}#wqipc .q{margin-top:10px;padding:10px 12px;border-radius:6px;background:#fff6e0;color:#5c4100}#wqipc .e{padding:18px;text-align:center;color:#5a6b69}#wqipc input.k{font:inherit;padding:6px 10px;border:1px solid #b9c6c4;border-radius:6px;min-width:280px;direction:ltr}`;
+#wqipc .m{margin-top:10px;padding:8px 12px;border-radius:6px;background:#e9f5ee;color:#14532d;white-space:pre-line}#wqipc .m.bad{background:#fdeeee;color:#8a1c1c}#wqipc .q{margin-top:10px;padding:10px 12px;border-radius:6px;background:#fff6e0;color:#5c4100}#wqipc .e{padding:18px;text-align:center;color:#5a6b69}#wqipc code{font:13px/1.6 monospace;color:#1d2b2a;background:#f3f7f6;padding:6px 10px;border-radius:6px;word-break:break-all;user-select:all}`;
 const inTab=(id,t)=>t==='sent'?P.sent.has(id):!P.sent.has(id)&&(t==='old'?id<P.from:id>=P.from);
 const load=o=>{P.from=o.from||0;P.sent=new Map((o.deliveries||[]).filter(d=>d.http===202||d.http===409).map(d=>[d.id,d]));for(const id of [...P.pick])if(P.sent.has(id))P.pick.delete(id);keep()};
-const refresh=async click=>{if(P.busy||!token())return draw();P.busy=true;if(click){P.msg='';P.bad=false}draw();try{const o=await ipcCall({});load(o);P.ready=true;if(o.sync&&o.sync!=='ok'&&!P.msg){P.bad=true;P.msg='تعذّر سحب آخر الحالات من اللجنة، والمعروض آخر ما سُحب.'}}catch(e){P.bad=true;P.msg=e.message==='token'?'المفتاح غير صالح. أصدر مفتاحًا جديدًا من إنجاز والصقه هنا.':'تعذّر الاتصال. اضغط «تحديث الحالات» بعد قليل، ولا تُعد إرسال شيء قبل نجاح التحديث.'}P.busy=false;draw()};
+const refresh=async click=>{if(P.busy||!token())return draw();P.busy=true;if(click){P.msg='';P.bad=false}draw();try{const o=await ipcCall({});load(o);P.ready=true;if(o.sync&&o.sync!=='ok'&&!P.msg){P.bad=true;P.msg='تعذّر سحب آخر الحالات من اللجنة، والمعروض آخر ما سُحب.'}}catch(e){P.bad=true;P.msg=e.message==='token'?'لم يُعتمد رمز هذا الجهاز بعد.':'تعذّر الاتصال. اضغط «تحديث الحالات» بعد قليل، ولا تُعد إرسال شيء قبل نجاح التحديث.'}P.busy=false;draw()};
 const send=async()=>{if(P.busy)return;const ids=[...P.pick].filter(id=>!P.sent.has(id)&&P.rows.some(r=>r.requestServiceId===id)).sort((a,b)=>a-b);if(!ids.length)return;
  P.busy=true;P.ask=false;P.bad=false;const ok=[],no=[];let stop='';
  for(let i=0;i<ids.length&&!stop;i+=10){P.msg=`جارٍ الإرسال: ${Math.min(i+10,ids.length)} من ${ids.length}`;draw();
@@ -65,12 +69,12 @@ const send=async()=>{if(P.busy)return;const ids=[...P.pick].filter(id=>!P.sent.h
   if(!S.length)continue;
   try{const o=await ipcCall({manual:true,seekers:S});load(o);
    for(const s of S){const x=(o.results||[]).find(v=>v.id===s.id);if(x&&(x.http===202||x.http===409)&&x.error!=='log')ok.push(s.id);else if(x)no.push([s.id,x.error||'رمز '+x.http]);if(x&&(x.http===429||x.error==='log'))stop=x.http===429?'بلغنا حد الإرسال في الدقيقة. أعد إرسال الباقي بعد دقيقة.':'توقف الإرسال احتياطًا.'}}
-  catch(e){stop=e.message==='token'?'المفتاح غير صالح. أصدر مفتاحًا جديدًا من إنجاز.':'انقطع الاتصال. اضغط «تحديث الحالات» لمعرفة ما وصل قبل إعادة الإرسال.'}}
+  catch(e){stop=e.message==='token'?'توقف ربط هذا الجهاز، ولم يُرسل الباقي.':'انقطع الاتصال. اضغط «تحديث الحالات» لمعرفة ما وصل قبل إعادة الإرسال.'}}
  P.busy=false;P.bad=!!(no.length||stop);P.msg=[ok.length?`وصل للجنة ${ok.length}: ${ok.join('، ')}`:'',...no.map(([n,e])=>`لم يُرسل ${n}: ${ERR[e]||e}`),stop].filter(Boolean).join('\n');draw()};
 const draw=()=>{let h=document.getElementById('wqipc');if(!h){h=E('section',{id:'wqipc'});h.setAttribute('aria-label','إرسال الطلبات للجنة التعريف بالإسلام');const g=document.querySelector('[data-role=grid]');g.parentNode.insertBefore(h,g);document.head.append(E('style',{textContent:CSS}))}
  const y=h.querySelector('.l')?.scrollTop||0;
- if(!token()){const k=E('input',{className:'k',type:'password',autocomplete:'off',placeholder:'inz_…'});k.setAttribute('aria-label','مفتاح سكربت سهل');
-  h.replaceChildren(E('h3',{},'إرسال الطلبات للجنة التعريف بالإسلام'),E('div',{className:'r'},'الصق مفتاح سكربت سهل من إنجاز (مرة واحدة على هذا الجهاز):',k,E('button',{type:'button',className:'go',onclick:()=>{const t=k.value.trim();if(!t)return;setToken(t);P.msg='';__go(0)}},'حفظ المفتاح')),P.msg&&E('div',{className:'m bad'},P.msg));return}
+ if(!token()){const c=E('code',{id:'wqcode',dir:'ltr'},'…');linkCode().then(v=>c.textContent=v);
+  h.replaceChildren(...[E('h3',{},'إرسال الطلبات للجنة التعريف بالإسلام'),P.msg&&E('div',{className:'m bad',role:'status'},P.msg),E('div',{className:'r'},'هذا الجهاز لم يُربط بعد. رمز الربط:'),E('div',{className:'r'},c,E('button',{type:'button',onclick:async e=>{const b=e.target;try{await navigator.clipboard.writeText(await linkCode());b.textContent='نُسخ'}catch(x){b.textContent='حدّد الرمز وانسخه'}}},'نسخ الرمز'),E('button',{type:'button',className:'go',onclick:()=>{setToken(pending());P.msg='';__go(0)}},'تم الاعتماد، ابدأ'))].filter(Boolean));return}
  const all=P.rows.map(r=>r.requestServiceId),n=t=>all.filter(id=>inTab(id,t)).length,list=P.rows.filter(r=>inTab(r.requestServiceId,P.tab)).sort((a,b)=>b.requestServiceId-a.requestServiceId),can=P.tab!=='sent';
  const pick=[...P.pick].filter(id=>all.includes(id)).sort((a,b)=>a-b),vis=list.map(r=>r.requestServiceId),full=vis.length>0&&vis.every(id=>P.pick.has(id));
  const tab=(t,l)=>E('button',{type:'button','aria-pressed':String(P.tab===t),onclick:()=>{P.tab=t;draw()}},`${l} (${n(t)})`);
@@ -88,7 +92,7 @@ const draw=()=>{let h=document.getElementById('wqipc');if(!h){h=E('section',{id:
 
 const __run=async()=>{const g=jQuery('[data-role=grid]').first().data('kendoGrid');if(!g)return'nogrid';
  if(!token()){draw();return'notoken'}
- const c=await counter(g);if(!c.rows.length)return'empty';P.rows=c.rows;draw();if(c.rejected){P.bad=true;P.msg='المفتاح غير صالح. أصدر مفتاحًا جديدًا من إنجاز والصقه هنا.';draw();return'token-rejected'}
+ const c=await counter(g);if(!c.rows.length)return'empty';P.rows=c.rows;draw();if(c.rejected){P.bad=true;P.msg='لم يُعتمد رمز هذا الجهاز بعد.';draw();return'token-rejected'}
  await refresh();return c.out};
 let __t;const __go=d=>{clearTimeout(__t);__t=setTimeout(()=>__run().catch(()=>{}),d)};
 __go(4000);

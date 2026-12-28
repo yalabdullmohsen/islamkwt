@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         علمني الإسلام: العدّاد وإرسال المختار للجنة
 // @namespace    wq-counter
-// @version      14
+// @version      15
 // @updateURL    https://islamkwt.com/tools/wqcounter.user.js
 // @downloadURL  https://islamkwt.com/tools/wqcounter.user.js
 // @match        https://eservices-cp.awqaf.gov.kw/RequestedServices/ReceivedForms*
@@ -24,10 +24,12 @@ const lang=(a,b)=>{const k=(a||'').trim().toLowerCase();if(k&&k!=='other')return
 const lib=async()=>{await ld('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js');pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'};
 const pdfItems=async n=>{await lib();const f=await fetch('/RequestedServices/GetFile?serviceId=54&requestServiceId='+n);if(!f.ok)throw new Error('pdf');const doc=await pdfjsLib.getDocument({data:new Uint8Array(await f.arrayBuffer())}).promise;const it=[];for(let p=1;p<=doc.numPages;p++){const t=await doc.getPage(p).then(x=>x.getTextContent());it.push(...t.items.map(i=>i.str.normalize('NFKC').trim()).filter(Boolean))}return it};
 const parse=async n=>{const it=await pdfItems(n);const a=it.indexOf('اللغة المفضلة الثانية'),b=it.findIndex(x=>x.startsWith('رقم هاتف آخر'));const m=(a>=0&&b>a)?it.slice(a+1,b):[];return{religion:rel(m[1]),gender:it.find(x=>x==='ذكر'||x==='أنثى')||null,nationality:nat(m[0]),lang:lang(m[2],m[3])}};
-// أعداد العدّاد العام: تلقائية كما كانت، بلا أسماء ولا هواتف
-const counter=async g=>{const size=Math.max(300,(g.dataSource.total()||0)+50);g.dataSource.pageSize(size);await wait(2500);for(let i=0;i<20&&!g.dataSource.data().length;i++)await wait(1000); // يعيد القراءة كل مرة، فتُرفع الحالة الجديدة بعد الحفظ
+// قراءة جدول الصفحة وحده، بلا أي اتصال بخادم إنجاز
+const gridRows=async g=>{const size=Math.max(300,(g.dataSource.total()||0)+50);g.dataSource.pageSize(size);await wait(2500);for(let i=0;i<20&&!g.dataSource.data().length;i++)await wait(1000); // يعيد القراءة كل مرة، فتُرفع الحالة الجديدة بعد الحفظ
+return g.dataSource.data().toJSON().filter(x=>!EXCL.includes(x.requestServiceId))};
+// أعداد العدّاد العام: مع زر «تحديث الآن» وحده، بلا أسماء ولا هواتف
+const counter=async g=>{const rows=await gridRows(g);if(!rows.length)return{rows};
 let cache={};try{cache=JSON.parse(localStorage.getItem('wq_cache')||'{}')}catch(e){}
-const rows=g.dataSource.data().toJSON().filter(x=>!EXCL.includes(x.requestServiceId));
 let fresh=0;for(const r of rows){const n=r.requestServiceId;if(!cache[n]){try{cache[n]=await parse(n);fresh++;localStorage.setItem('wq_cache',JSON.stringify(cache))}catch(e){}}}
 const docs=rows.filter(r=>cache[r.requestServiceId]).map(r=>({id:r.requestServiceId,status:r.statusId,day:String(r.createdDate).slice(0,10),...cache[r.requestServiceId]}));
 P.rows=rows;draw(); // القائمة تظهر قبل أي اتصال بالخادم
@@ -61,9 +63,9 @@ const CSS=`#wqipc{direction:rtl;font:14px/1.6 inherit;background:#fff;border:1px
 #wqipc .m{margin-top:10px;padding:8px 12px;border-radius:6px;background:#e9f5ee;color:#14532d;white-space:pre-line}#wqipc .m.bad{background:#fdeeee;color:#8a1c1c}#wqipc .q{margin-top:10px;padding:10px 12px;border-radius:6px;background:#fff6e0;color:#5c4100}#wqipc .e{padding:18px;text-align:center;color:#5a6b69}#wqipc code{font:13px/1.6 monospace;color:#1d2b2a;background:#f3f7f6;padding:6px 10px;border-radius:6px;word-break:break-all;user-select:all}`;
 const inTab=(id,t)=>t==='sent'?P.sent.has(id):!P.sent.has(id)&&(t==='old'?id<P.from:id>=P.from);
 const LAST='wq_ipc_last';
-const load=o=>{try{L.setItem(LAST,JSON.stringify({from:o.from,deliveries:o.deliveries}))}catch(e){}show(o)};
-const show=o=>{P.shown=true;P.from=o.from||0;P.sent=new Map((o.deliveries||[]).filter(d=>d.http===202||d.http===409).map(d=>[d.id,d]));for(const id of [...P.pick])if(P.sent.has(id))P.pick.delete(id);keep()};
-const refresh=async(click,n=0)=>{if(P.busy)return draw();P.busy=true;if(click){P.msg='';P.bad=false}draw();try{const o=await ipcCall({});load(o);P.ready=true;if(P.net){P.msg='';P.bad=P.net=false}if(o.sync&&o.sync!=='ok'&&!P.msg){P.bad=true;P.msg='تعذّر سحب آخر الحالات من اللجنة، والمعروض آخر ما سُحب.'}}catch(e){P.ready=P.ask=false;if(P.auth==='no')P.msg='';else if(!P.msg||P.net){P.net=P.bad=true;P.msg='الخادم مشغول، وتُعاد المحاولة تلقائيًا. القائمة المعروضة من آخر تحديث ناجح، والإرسال يعود بعد نجاح الاتصال.'}if(P.auth!=='no'&&n<8)setTimeout(()=>{if(!P.ready)refresh(false,n+1)},[5e3,15e3,3e4][n]||6e4)}P.busy=false;draw()};
+const load=o=>{try{L.setItem(LAST,JSON.stringify({from:o.from,deliveries:o.deliveries,at:P.at=Date.now()}))}catch(e){}show(o)};
+const show=o=>{P.shown=true;if(o.at)P.at=o.at;P.from=o.from||0;P.sent=new Map((o.deliveries||[]).filter(d=>d.http===202||d.http===409).map(d=>[d.id,d]));for(const id of [...P.pick])if(P.sent.has(id))P.pick.delete(id);keep()};
+const refresh=async(click,n=0)=>{if(P.busy)return draw();P.busy=true;if(click){P.msg='';P.bad=false}draw();try{const o=await ipcCall({refresh:true});load(o);P.ready=true;if(P.net){P.msg='';P.bad=P.net=false}if(o.sync&&o.sync!=='ok'&&!P.msg){P.bad=true;P.msg='تعذّر سحب آخر الحالات من اللجنة، والمعروض آخر ما سُحب.'}}catch(e){P.ready=P.ask=false;if(P.auth==='no')P.msg='';else if(!P.msg||P.net){P.net=P.bad=true;P.msg='الخادم مشغول، وتُعاد المحاولة تلقائيًا. القائمة المعروضة من آخر تحديث ناجح، والإرسال يعود بعد نجاح الاتصال.'}if(P.auth!=='no'&&n<8)setTimeout(()=>{if(!P.ready)refresh(false,n+1)},[5e3,15e3,3e4][n]||6e4)}P.busy=false;draw()};
 const send=async()=>{if(P.busy||!P.ready)return;const ids=[...P.pick].filter(id=>!P.sent.has(id)&&P.rows.some(r=>r.requestServiceId===id)).sort((a,b)=>a-b);if(!ids.length)return;
  P.busy=true;P.ask=false;P.bad=false;const ok=[],no=[];let stop='';
  for(let i=0;i<ids.length&&!stop;i+=10){P.msg=`جارٍ الإرسال: ${Math.min(i+10,ids.length)} من ${ids.length}`;draw();
@@ -71,12 +73,12 @@ const send=async()=>{if(P.busy||!P.ready)return;const ids=[...P.pick].filter(id=
   if(!S.length)continue;
   try{const o=await ipcCall({manual:true,seekers:S});load(o);
    for(const s of S){const x=(o.results||[]).find(v=>v.id===s.id);if(x&&(x.http===202||x.http===409)&&x.error!=='log')ok.push(s.id);else if(x)no.push([s.id,x.error||'رمز '+x.http]);if(x&&(x.http===429||x.error==='log'))stop=x.http===429?'بلغنا حد الإرسال في الدقيقة. أعد إرسال الباقي بعد دقيقة.':'توقف الإرسال احتياطًا.'}}
-  catch(e){P.ready=false;stop=e.message==='token'?'توقف ربط هذا الجهاز، ولم يُرسل الباقي.':'انقطع الاتصال. اضغط «تحديث الحالات» لمعرفة ما وصل قبل إعادة الإرسال.'}}
+  catch(e){P.ready=false;stop=e.message==='token'?'توقف ربط هذا الجهاز، ولم يُرسل الباقي.':'انقطع الاتصال. اضغط «تحديث الآن» لمعرفة ما وصل قبل إعادة الإرسال.'}}
  P.busy=false;P.bad=!!(no.length||stop);P.msg=[ok.length?`وصل للجنة ${ok.length}: ${ok.join('، ')}`:'',...no.map(([n,e])=>`لم يُرسل ${n}: ${ERR[e]||e}`),stop].filter(Boolean).join('\n');draw()};
 const draw=()=>{let h=document.getElementById('wqipc');if(!h){h=E('section',{id:'wqipc'});h.setAttribute('aria-label','إرسال الطلبات للجنة التعريف بالإسلام');const g=document.querySelector('[data-role=grid]');g.parentNode.insertBefore(h,g);document.head.append(E('style',{textContent:CSS}))}
  const y=h.querySelector('.l')?.scrollTop||0;
  if(P.auth==='no'){const c=E('code',{id:'wqcode',dir:'ltr'},'…');linkCode().then(v=>c.textContent=v);
-  h.replaceChildren(...[E('h3',{},'إرسال الطلبات للجنة التعريف بالإسلام'),E('div',{className:'r'},'هذا الجهاز لم يُعتمد بعد. رمز الربط:'),E('div',{className:'r'},c,E('button',{type:'button',onclick:async e=>{const b=e.target;try{await navigator.clipboard.writeText(await linkCode());b.textContent='نُسخ'}catch(x){b.textContent='حدّد الرمز وانسخه'}}},'نسخ الرمز'),E('button',{type:'button',className:'go',onclick:()=>{P.auth='';__go(0)}},'تم الاعتماد، ابدأ'))].filter(Boolean));return}
+  h.replaceChildren(...[E('h3',{},'إرسال الطلبات للجنة التعريف بالإسلام'),E('div',{className:'r'},'هذا الجهاز لم يُعتمد بعد. رمز الربط:'),E('div',{className:'r'},c,E('button',{type:'button',onclick:async e=>{const b=e.target;try{await navigator.clipboard.writeText(await linkCode());b.textContent='نُسخ'}catch(x){b.textContent='حدّد الرمز وانسخه'}}},'نسخ الرمز'),E('button',{type:'button',className:'go',onclick:()=>{P.auth='';update()}},'تم الاعتماد، ابدأ'))].filter(Boolean));return}
  const all=P.rows.map(r=>r.requestServiceId),n=t=>all.filter(id=>inTab(id,t)).length,list=P.rows.filter(r=>inTab(r.requestServiceId,P.tab)).sort((a,b)=>b.requestServiceId-a.requestServiceId),can=P.tab!=='sent';
  const pick=[...P.pick].filter(id=>all.includes(id)).sort((a,b)=>a-b),vis=list.map(r=>r.requestServiceId),full=vis.length>0&&vis.every(id=>P.pick.has(id));
  const tab=(t,l)=>E('button',{type:'button','aria-pressed':String(P.tab===t),onclick:()=>{P.tab=t;draw()}},`${l} (${n(t)})`);
@@ -84,11 +86,12 @@ const draw=()=>{let h=document.getElementById('wqipc');if(!h){h=E('section',{id:
  let cache={};try{cache=JSON.parse(localStorage.getItem('wq_cache')||'{}')}catch(e){}
  const box=(c,f,l)=>E('input',{type:'checkbox',checked:c,disabled:P.busy,onchange:f,'aria-label':l});
  h.replaceChildren(...[
-  E('div',{className:'r'},E('h3',{},'إرسال الطلبات للجنة التعريف بالإسلام'),E('span',{className:'sp'}),E('button',{type:'button',disabled:P.busy,onclick:()=>refresh(true)},P.busy?'لحظة…':'تحديث الحالات'),E('button',{type:'button',className:'go',disabled:P.busy||!P.ready||!pick.length,onclick:()=>{P.ask=true;draw()}},pick.length?`إرسال المحدد (${pick.length})`:'إرسال المحدد')),
+  E('div',{className:'r'},E('h3',{},'إرسال الطلبات للجنة التعريف بالإسلام'),E('span',{className:'sp'}),E('span',{},P.at?'آخر تحديث: '+new Date(P.at).toLocaleString('ar-KW-u-nu-latn',{day:'numeric',month:'numeric',hour:'numeric',minute:'2-digit',hour12:true,timeZone:'Asia/Kuwait'}):'لم يُحدَّث بعد'),E('button',{type:'button',disabled:P.busy||P.upd,onclick:update},P.busy||P.upd?'لحظة…':'تحديث الآن'),E('button',{type:'button',className:'go',disabled:P.busy||!P.ready||!pick.length,onclick:()=>{P.ask=true;draw()}},pick.length?`إرسال المحدد (${pick.length})`:'إرسال المحدد')),
   P.ask&&E('div',{className:'q'},`سيُرسل للجنة ${pick.length} من الطلبات ببيانات أصحابها وكفلائهم: ${pick.join('، ')}. لا يمكن سحبها بعد الإرسال.`,E('div',{className:'r'},E('button',{type:'button',className:'go',onclick:send},'تأكيد الإرسال'),E('button',{type:'button',onclick:()=>{P.ask=false;draw()}},'رجوع'))),
+  pick.length>0&&!P.ready&&!P.busy&&!P.upd&&!P.msg&&E('div',{className:'q'},'اضغط «تحديث الآن» قبل الإرسال، حتى لا يُعاد طلب سبق إرساله.'),
   P.msg&&E('div',{className:'m'+(P.bad?' bad':''),role:'status'},P.msg),
   E('div',{className:'r'},tab('todo','لم تُرسل'),tab('sent','أُرسلت'),tab('old','قبل الربط'),E('span',{className:'sp'}),pick.length>0&&!P.busy&&E('button',{type:'button',onclick:()=>{P.pick.clear();P.ask=false;keep();draw()}},'إلغاء التحديد')),
-  E('div',{className:'l'},!P.shown?E('div',{className:'e'},P.busy?'جارٍ قراءة ما أُرسل للجنة…':'لم تُقرأ حالات اللجنة بعد، وتُعاد المحاولة تلقائيًا.'):!list.length?E('div',{className:'e'},P.tab==='todo'?'كل الطلبات مُرسلة.':'لا طلبات هنا.'):E('table',{},E('thead',{},E('tr',{},...[can?box(full,e=>{vis.forEach(id=>e.target.checked?P.pick.add(id):P.pick.delete(id));P.ask=false;keep();draw()},'تحديد كل المعروض'):null,'رقم الطلب','التاريخ','الجنسية','اللغة','الجنس','حالة سهل','حالة اللجنة'].filter(x=>x!==null).map(x=>E('th',{},x)))),
+  E('div',{className:'l'},!P.shown?E('div',{className:'e'},P.busy?'جارٍ قراءة ما أُرسل للجنة…':'لم تُقرأ حالات اللجنة بعد. اضغط «تحديث الآن».'):!list.length?E('div',{className:'e'},P.tab==='todo'?'كل الطلبات مُرسلة.':'لا طلبات هنا.'):E('table',{},E('thead',{},E('tr',{},...[can?box(full,e=>{vis.forEach(id=>e.target.checked?P.pick.add(id):P.pick.delete(id));P.ask=false;keep();draw()},'تحديد كل المعروض'):null,'رقم الطلب','التاريخ','الجنسية','اللغة','الجنس','حالة سهل','حالة اللجنة'].filter(x=>x!==null).map(x=>E('th',{},x)))),
    E('tbody',{},...list.map(r=>{const id=r.requestServiceId,c=cache[id]||{},d=P.sent.get(id);return E('tr',{className:P.pick.has(id)?'on':''},can&&E('td',{},box(P.pick.has(id),e=>tog(id,e.target.checked),'تحديد الطلب '+id)),...[String(id),String(r.createdDate).slice(0,10),c.nationality||'',c.lang||'',c.gender||'',SAHL[r.statusId]||'',d?AR[d.ipc_status||'new']||'أُغلق':'لم يُرسل'].map(x=>E('td',{},x)))}))))
  ].filter(Boolean));const l=h.querySelector('.l');if(l)l.scrollTop=y};
 
@@ -96,14 +99,15 @@ try{const o=JSON.parse(L.getItem(LAST)||'null');if(o)show(o)}catch(e){}
 // انتهاء الجلسة: لا تُرفع أرقام قديمة بوقت جديد، ويُفتح الدخول. null = تعذّر الفحص فيُكمل
 const signedIn=async()=>{try{const r=await fetch('/ServiceDetail/Index',{credentials:'include',cache:'no-store',signal:AbortSignal.timeout(2e4)});if(!r.ok)return null;return!/type=["']password["']/i.test(await r.text())}catch(e){return null}};
 const beat=()=>{try{L.setItem('wq_alive',String(Date.now()))}catch(e){}};beat();setInterval(beat,2e4); // يعرف منه سكربت إبقاء الجلسة أن صفحة الطلبات مفتوحة
-let __try=0;const __run=async()=>{const g=window.jQuery&&jQuery('[data-role=grid]').first().data('kendoGrid');if(!g){if(__try++<20)__go(3000);return'nogrid'}
- if(await signedIn()===false){P.ready=P.ask=false;P.bad=P.net=true;P.msg='انتهى دخولك من لوحة التحكم. سجّل الدخول ويكمل التحديث وحده.';draw();if(Date.now()-__seen>3e5||document.hidden)location.href='/';return'signedout'}
- const c=await counter(g);if(!c.rows.length){if(__try++<20)__go(15000);return'empty'}__try=0;P.rows=c.rows;draw();
- await refresh();return c.out};
-let __t;const __go=d=>{clearTimeout(__t);__t=setTimeout(()=>__run().catch(()=>{}),d)};
+const grid=()=>window.jQuery&&jQuery('[data-role=grid]').first().data('kendoGrid');
+// عند فتح الصفحة وبعد حفظ حالة: يُقرأ جدول الصفحة وحده. لا يُستدعى خادم إنجاز ولا اللجنة إلا بزر «تحديث الآن» (أمر يوسف 28/12/2026)
+let __t,__try=0;const __go=d=>{clearTimeout(__t);__t=setTimeout(()=>__list().catch(()=>{}),d)};
+const __list=async()=>{if(P.busy||P.upd)return __go(3000);const g=grid();if(!g){if(__try++<20)__go(3000);return}
+ const rows=await gridRows(g);if(!rows.length){if(__try++<20)__go(15000);return}__try=0;P.rows=rows;draw()};
+const update=async()=>{const g=grid();if(!g||P.busy||P.upd)return;P.upd=true;P.msg='';P.bad=P.net=false;draw();
+ try{if(await signedIn()===false){P.ready=P.ask=false;P.bad=P.net=true;P.msg='انتهى دخولك من لوحة التحكم. سجّل الدخول ثم اضغط «تحديث الآن».'}
+  else{const c=await counter(g);if(c.rows.length)P.rows=c.rows;await refresh()}}
+ catch(e){P.bad=true;P.msg='تعذّر التحديث. أعد المحاولة.'}P.upd=false;draw()};
 __go(4000);
-// تلقائي: عند فتح الصفحة، وبعد أي حفظ حالة، وكل نصف ساعة ما دامت مفتوحة. لا يقاطع من يعمل عليها: ينتظر 5 دقائق بلا حركة. ولا يرسل شيئًا للجنة
-let __seen=Date.now(),__last=Date.now();for(const n of['pointerdown','keydown','wheel'])addEventListener(n,e=>{if(e.isTrusted)__seen=Date.now()},{passive:true,capture:true});
-setInterval(()=>{if(Date.now()-__last<18e5||Date.now()-__seen<3e5||P.busy||P.ask)return;__last=Date.now();__go(0)},6e4);
 try{jQuery(document).ajaxComplete((e,x,o)=>{if(/SaveStatus/.test(o.url||''))__go(6000)})}catch(e){}
 })();
